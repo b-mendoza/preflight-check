@@ -45,7 +45,7 @@
     "@eslint-react/eslint-plugin": "5.30.8",
     "@eslint/js": "10.0.1",
     "@ninoseki/eslint-plugin-neverthrow": "0.4.0",
-    "@oxlint/migrate": "1.96.0",
+    "@oxlint/migrate": "1.97.0",
     "@playwright/test": "1.65.2",
     "@tanstack/eslint-plugin-query": "5.108.6",
     "@tanstack/eslint-plugin-router": "1.162.0",
