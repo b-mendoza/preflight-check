@@ -11,8 +11,10 @@ Run the tests with `go -C server test -race ./...`.
 
 ## Vercel settings
 
-Set Root Directory to `server`. Select the Go Framework Preset.
-Keep the default build command. The preset detects `cmd/server/main.go`.
+Keep Root Directory at the repository root. The root `vercel.json` defines
+the `server` service with root `server/`. It sends each path except `/relay/` to that service.
+Vercel detects the Go preset from `cmd/server/main.go`.
+Keep the default build command.
 
 - `PORT`: Use the port that Vercel sets. The local default is `3000`.
 - `PREFLIGHT_API_TOKEN`: Set the shared bearer token. Keep it private.
