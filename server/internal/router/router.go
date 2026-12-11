@@ -27,6 +27,10 @@ func New(logger *slog.Logger, token string) (*http.ServeMux, http.Handler) {
 			}
 			return
 		}
+		if token == "" {
+			writer.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
 		if !hasToken(request.Header.Get("Authorization"), expected) {
 			writer.Header().Set("WWW-Authenticate", bearerScheme)
 			writer.WriteHeader(http.StatusUnauthorized)
@@ -38,7 +42,7 @@ func New(logger *slog.Logger, token string) (*http.ServeMux, http.Handler) {
 
 func hasToken(authorization string, expected [sha256.Size]byte) bool {
 	scheme, token, found := strings.Cut(authorization, " ")
-	if !found || !strings.EqualFold(scheme, bearerScheme) {
+	if !found || token == "" || !strings.EqualFold(scheme, bearerScheme) {
 		return false
 	}
 	presented := sha256.Sum256([]byte(token))

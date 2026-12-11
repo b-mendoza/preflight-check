@@ -54,14 +54,10 @@ func loadConfig() (config, error) {
 	if number, err := strconv.ParseUint(port, 10, portBits); err != nil || number == 0 {
 		return config{}, errors.New("PORT must be between 1 and 65535")
 	}
-	apiToken := os.Getenv("PREFLIGHT_API_TOKEN")
-	if apiToken == "" {
-		return config{}, errors.New("PREFLIGHT_API_TOKEN is required")
-	}
 	return config{
 		port:               port,
 		limitedDatabaseURL: os.Getenv("LIMITED_DATABASE_URL"),
-		apiToken:           apiToken,
+		apiToken:           os.Getenv("PREFLIGHT_API_TOKEN"),
 	}, nil
 }
 
@@ -69,6 +65,10 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	cfg, err := loadConfig()
 	if err != nil {
 		return err
+	}
+
+	if cfg.apiToken == "" {
+		logger.WarnContext(ctx, "PREFLIGHT_API_TOKEN is not set; protected routes are disabled")
 	}
 
 	_, handler := router.New(logger, cfg.apiToken)

@@ -22,15 +22,31 @@ func TestHealth(t *testing.T) {
 	require.Equal(t, "ok", response.Body.String(), "GET /health must return ok")
 }
 
+func TestHealthWithoutToken(t *testing.T) {
+	t.Parallel()
+
+	_, handler := router.New(slog.New(slog.DiscardHandler), "")
+	response := httptest.NewRecorder()
+	handler.ServeHTTP(response, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/health", nil))
+
+	require.Equal(t, http.StatusOK, response.Code, "GET /health must succeed without a token")
+	require.Equal(t, "ok", response.Body.String(), "GET /health must return ok")
+}
+
 var protectedRequests = []struct {
 	name          string
 	path          string
 	authorization string
 	status        int
+	noToken       bool
 }{
 	{name: "correct token", path: "/feature", authorization: "Bearer test-token", status: http.StatusOK},
 	{name: "mixed-case scheme", path: "/feature", authorization: "bEaReR test-token", status: http.StatusOK},
 	{name: "missing header", path: "/feature", status: http.StatusUnauthorized},
+	{name: "empty bearer token", path: "/feature", authorization: "Bearer ", status: http.StatusUnauthorized},
+	{name: "no configured token and no header", path: "/feature", status: http.StatusServiceUnavailable, noToken: true},
+	{name: "no configured token and empty bearer token", path: "/feature", authorization: "Bearer ", status: http.StatusServiceUnavailable, noToken: true},
+	{name: "no configured token and non-GET health", path: "/health", status: http.StatusServiceUnavailable, noToken: true},
 	{name: "wrong token", path: "/feature", authorization: "Bearer bad-token", status: http.StatusUnauthorized},
 	{name: "wrong scheme", path: "/feature", authorization: "Basic test-token", status: http.StatusUnauthorized},
 	{name: "unregistered path", path: "/judge", status: http.StatusUnauthorized},
@@ -45,7 +61,11 @@ func TestProtectedRoutes(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			mux, handler := router.New(slog.New(slog.DiscardHandler), "test-token")
+			token := "test-token"
+			if test.noToken {
+				token = ""
+			}
+			mux, handler := router.New(slog.New(slog.DiscardHandler), token)
 			called := false
 			mux.HandleFunc("POST /feature", func(writer http.ResponseWriter, _ *http.Request) {
 				called = true

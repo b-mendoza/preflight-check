@@ -7,12 +7,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestLoadConfigRequiresAPIToken(t *testing.T) {
+func TestLoadConfigWithoutAPIToken(t *testing.T) {
 	t.Setenv("PORT", "3997")
 	t.Setenv("PREFLIGHT_API_TOKEN", "")
 	require.NoError(t, os.Unsetenv("PREFLIGHT_API_TOKEN"), "unset the token for this test")
 
-	_, err := loadConfig()
+	cfg, err := loadConfig()
 
-	require.ErrorContains(t, err, "PREFLIGHT_API_TOKEN", "reject startup without a token")
+	require.NoError(t, err, "allow startup without a token")
+	require.Empty(t, cfg.apiToken, "leave the token empty")
 }
