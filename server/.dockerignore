@@ -1,0 +1,8 @@
+.git
+.DS_Store
+.env
+.env.*
+*.test
+coverage*
+Dockerfile
+README.md

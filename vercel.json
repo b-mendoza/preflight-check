@@ -14,8 +14,9 @@
       "root": "frontend/"
     },
     "backend": {
-      "entrypoint": "cmd/server/main.go",
-      "root": "server/"
+      "entrypoint": "Dockerfile",
+      "root": "server/",
+      "runtime": "container"
     }
   },
   "rewrites": [

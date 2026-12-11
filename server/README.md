@@ -14,8 +14,8 @@ Run the tests with `go -C server test -race ./...`.
 Keep Root Directory at the repository root. The root `vercel.json` defines
 the `backend` service with root `server/`. It sends `/health`, `/hooks`,
 `/judge`, and `/mcp` to that service. Add each new server route there.
-The service `entrypoint` is `cmd/server/main.go`, relative to `server/`.
-Vercel fails the build when a Go service has no `entrypoint`.
+The service uses the `container` runtime. Vercel builds `server/Dockerfile`.
+Build the image locally with `docker build -t preflight-server server`.
 Keep the default build command.
 
 - `PORT`: Use the port that Vercel sets. The local default is `3000`.
