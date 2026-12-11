@@ -3,7 +3,7 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set local search_path = public, extensions;
 
-select plan(19);
+select plan(21);
 
 select ok(
   not exists (
@@ -27,7 +27,7 @@ insert into public.payments (customer_id, amount_cents)
 select id, 500 from public.customers where email = 'select-fixture@example.test';
 
 insert into public.session_events (session_id, event_type)
-values ('00000000-0000-0000-0000-000000000001', 'test');
+values ('test-session-1', 'user_prompt_submitted');
 
 set local role agent_limited;
 
@@ -68,18 +68,28 @@ select throws_ok('create table public.disallowed (id integer)', '42501', null,
   'agent_limited cannot create a table in public');
 select lives_ok(
   $$insert into public.session_events (session_id, event_type)
-    values ('00000000-0000-0000-0000-000000000002', 'test')$$,
+    values ('test-session-2', 'user_prompt_submitted')$$,
   'agent_limited can insert a session event'
 );
 select results_eq(
-  $$select event_type from public.session_events where session_id = '00000000-0000-0000-0000-000000000001'$$,
-  $$values ('test'::text)$$,
+  $$select event_type from public.session_events where session_id = 'test-session-1'$$,
+  $$values ('user_prompt_submitted'::text)$$,
   'agent_limited can read a session event'
 );
 select throws_ok(
   $$insert into public.session_events (session_id, event_type, verdict)
-    values ('00000000-0000-0000-0000-000000000003', 'test', 'invalid')$$,
+    values ('test-session-3', 'judge_verdict', 'invalid')$$,
   '23514', null, 'session_events rejects a verdict other than allow or deny'
+);
+select throws_ok(
+  $$insert into public.session_events (session_id, event_type)
+    values ('test-session-5', 'unknown_event')$$,
+  '23514', null, 'session_events rejects an unknown event type'
+);
+select throws_ok(
+  $$insert into public.session_events (session_id, event_type, affected_row_count)
+    values ('test-session-6', 'judge_verdict', -1)$$,
+  '23514', null, 'session_events rejects a negative affected row count'
 );
 
 reset role;
@@ -102,12 +112,12 @@ select is_empty('select 1 from public.customers', 'anon cannot read customer row
 select is_empty('select 1 from public.payments', 'anon cannot read payment rows');
 select throws_ok(
   $$insert into public.session_events (session_id, event_type)
-    values ('00000000-0000-0000-0000-000000000004', 'test')$$,
+    values ('test-session-4', 'user_prompt_submitted')$$,
   '42501', null, 'anon cannot insert session events'
 );
 select results_eq(
-  $$select event_type from public.session_events where session_id = '00000000-0000-0000-0000-000000000001'$$,
-  $$values ('test'::text)$$,
+  $$select event_type from public.session_events where session_id = 'test-session-1'$$,
+  $$values ('user_prompt_submitted'::text)$$,
   'anon can read a session event'
 );
 

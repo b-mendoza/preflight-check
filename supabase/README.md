@@ -8,7 +8,7 @@ Use a new Supabase project for this demo. Do not use a production project.
 2. From the repository root, run `supabase login` and `supabase link --project-ref <project-ref>`.
 3. Run `supabase db push --remote --include-seed` once to apply the migration and load the seed.
 4. Connect to the project as the database administrator with `psql`. Run `\password agent_limited` and enter a new password at the prompts.
-5. Give the judge a database URL for `agent_limited`, not the administrator. Use a direct or session-mode connection. Get the database URL environment variable name from `docs/contracts.md` (ACT-913).
+5. Give the judge a database URL for `agent_limited`, not the administrator. Use a direct or session-mode connection. Set this URL as `LIMITED_DATABASE_URL`, as `docs/contracts.md` defines.
 
 Never share the `service_role` key, the OpenAI key, or the Supabase token. Do not put passwords in the repository. The anon key can read all session events. Put only demo data in those events. The role timeout is a login default. The judge must enforce its own query time limit.
 

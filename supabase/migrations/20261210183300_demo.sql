@@ -41,15 +41,17 @@ create policy agent_payments on public.payments
   for all to agent_limited using (true) with check (true);
 
 create table public.session_events (
-  id uuid primary key default gen_random_uuid(),
-  session_id uuid not null,
-  event_type text not null,
-  created_at timestamptz not null default now(),
+  event_id uuid primary key default gen_random_uuid(),
+  session_id text not null,
+  event_type text not null check (event_type in (
+    'user_prompt_submitted', 'pre_tool_use', 'post_tool_use', 'judge_verdict', 'mcp_result'
+  )),
+  "timestamp" timestamptz not null default now(),
   intent_text text,
   sql_text text,
   verdict text check (verdict in ('allow', 'deny')),
   reason text,
-  affected_row_count bigint,
+  affected_row_count bigint check (affected_row_count >= 0),
   sample_rows jsonb,
   committed boolean
 );
