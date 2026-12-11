@@ -1,0 +1,42 @@
+package nopartialrecordassert
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"nopartialrecordassertnegative"
+)
+
+type logRecord struct {
+	Message string
+}
+
+func TestPartialChecks(t *testing.T) {
+	records := []logRecord{{Message: "sniffed"}}
+	pointers := []*logRecord{{Message: "sniffed"}}
+	fixed := [1]logRecord{{Message: "sniffed"}}
+	require.Contains(t, records, logRecord{Message: "sniffed"})                            // want "compare the complete slice with require\\.Equal, or with require\\.ElementsMatch when its order is not deterministic; a membership check on a slice of records misses an extra record, such as a false success log"
+	require.NotContainsf(t, records, logRecord{Message: "success"}, "message %d", 1)       // want "compare the complete slice with require\\.Equalf, or with require\\.ElementsMatchf"
+	require.Containsf(t, pointers, &logRecord{Message: "sniffed"}, "message %d", 1)        // want "compare the complete slice with require\\.Equalf, or with require\\.ElementsMatchf"
+	assert.Contains(t, fixed, logRecord{Message: "sniffed"})                               // want "compare the complete array with assert\\.Equal, or with assert\\.ElementsMatch"
+	require.New(t).NotContains(records, logRecord{Message: "success"})                     // want "compare the complete slice with require\\.New\\(t\\)\\.Equal, or with require\\.New\\(t\\)\\.ElementsMatch"
+	(require.New(t).NotContainsf)(records, logRecord{Message: "success"}, "message %d", 1) // want "compare the complete slice with require\\.New\\(t\\)\\.Equalf, or with require\\.New\\(t\\)\\.ElementsMatchf when"
+}
+
+func TestUnshadowedRepair(t *testing.T) {
+	wrapper := struct{ *require.Assertions }{require.New(t)}
+	wrapper.NotContains([]logRecord{{}}, logRecord{}) // want "compare the complete slice with wrapper\\.Equal, or with wrapper\\.ElementsMatch"
+}
+
+func TestPromotedRepairThroughPrivateField(t *testing.T) {
+	var h nopartialrecordassertnegative.WrappedAssertions
+	h.NotContains([]logRecord{{}}, logRecord{}) // want "compare the complete slice with h\\.Assertions\\.Equal, or with h\\.Assertions\\.ElementsMatch"
+	var opaque nopartialrecordassertnegative.OpaqueAssertions
+	opaque.NotContains([]logRecord{{}}, logRecord{}) // want "compare the complete slice with the package-level Testify require\\.Equal, or with the package-level Testify require\\.ElementsMatch"
+}
+
+func TestAmbiguousPromotedRepair(t *testing.T) {
+	var w nopartialrecordassertnegative.AmbiguousAssertions
+	w.NotContains([]logRecord{{}}, logRecord{}) // want "compare the complete slice with the package-level Testify require\\.Equal, or with the package-level Testify require\\.ElementsMatch"
+}

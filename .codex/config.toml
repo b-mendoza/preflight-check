@@ -1,0 +1,34 @@
+model_context_window = 1_000_000
+service_tier = "ultrafast"
+web_search = "live"
+
+[features]
+memories = false
+
+[skills.bundled]
+enabled = false
+
+[marketplaces.cloudflare]
+source_type = "git"
+source = "https://github.com/cloudflare/skills.git"
+
+[marketplaces.context7-marketplace]
+source_type = "git"
+source = "https://github.com/upstash/context7.git"
+
+[marketplaces.posthog]
+source_type = "git"
+source = "https://github.com/PostHog/ai-plugin.git"
+
+[plugins."cloudflare@cloudflare"]
+enabled = true
+
+[plugins."context7@context7-marketplace"]
+enabled = true
+
+[plugins."posthog@posthog"]
+enabled = true
+
+[mcp_servers.chrome-devtools]
+command = "npx"
+args = ["-y", "chrome-devtools-mcp@latest"]

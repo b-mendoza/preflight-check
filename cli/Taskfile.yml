@@ -1,0 +1,97 @@
+#:schema https://taskfile.dev/schema.json
+
+version: "3.51.1"
+
+vars:
+  # These tests use the most CI time or run external tools (Gremlins, Task, Bash, Git).
+  # `test` leaves these tests out, and `test:expensive` runs only them.
+  # CI runs `test` only. Do not add `test:expensive` to CI, because CI minutes are limited.
+  # A test that this list does not name runs in `test`.
+  EXPENSIVE_TESTS: "^(TestAnalyzers|TestLintCorpusDiffPublishesTestOnlyFinding|TestLintCorpusDiffRejectsInvalidBase|TestLintMutationRejectsMissingMutant|TestLintMutationRejectsRestoreFailure|TestLintMutationRunsGremlinsWithProjectSettings)$"
+
+tasks:
+  build:
+    desc: Compile the project into a binary
+    cmds:
+      - go build -o preflight-check .
+
+  test:
+    desc: Run the test suite with the race detector and coverage, without the expensive tests
+    cmds:
+      - go test -race -cover -skip '{{.EXPENSIVE_TESTS}}' ./...
+
+  test:expensive:
+    desc: Run only the expensive tests with the race detector (CI does not run them)
+    cmds:
+      - go test -race -run '{{.EXPENSIVE_TESTS}}' ./...
+
+  test:coverage:
+    desc: Run the full suite writing a coverage profile, then print the per-function summary
+    cmds:
+      - go test -race -covermode=atomic -coverprofile=coverage.out ./...
+      - go tool cover -func=coverage.out
+
+  test:watch:
+    desc: Re-run the test suite whenever Go sources, test fixtures, or module files change
+    watch: true
+    # Run at watcher startup even when a previous run is up to date.
+    method: none
+    sources:
+      - "**/*.go"
+      - "**/testdata/**"
+      - go.mod
+      - go.sum
+    cmds:
+      - task: test
+
+  lint:golangci:
+    desc: Run golangci-lint and verify formatting (read-only)
+    cmds:
+      - go tool golangci-lint run
+
+  # Custom analyzers check application packages only. Add new application directories here.
+  lint:analyzers:
+    desc: Run custom analyzers on application packages (read-only)
+    cmds:
+      - go run ./lint/cmd/analyzers .
+
+  lint:analyzers:diff:
+    desc: Compare the base and current analyzer versions on the same current corpus (read-only)
+    env:
+      BASE: "{{.BASE}}"
+    cmds:
+      - bash scripts/lint-corpus-diff.sh
+
+  lint:mutation:
+    desc: Test custom analyzers and report unreviewed surviving mutants
+    cmds:
+      - go run scripts/lint_mutation.go
+
+  lint:
+    desc: Lint and verify formatting (read-only)
+    deps:
+      - task: lint:golangci
+      - task: lint:analyzers
+
+  security:
+    desc: Scan dependencies for known vulnerabilities (networked)
+    cmds:
+      - go tool govulncheck ./...
+
+  # Check custom rules after auto-fixes and formatting can change the source.
+  fix:
+    desc: Apply lint auto-fixes and format the source code (writes files)
+    cmds:
+      - go tool golangci-lint run --fix
+      - go tool golangci-lint fmt
+      - task: lint:analyzers
+
+  tidy:
+    desc: Add missing and remove unused module dependencies
+    cmds:
+      - go mod tidy
+
+  hooks:install:
+    desc: Install Git hooks with lefthook from this Go module
+    cmds:
+      - go tool lefthook install

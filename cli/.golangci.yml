@@ -1,0 +1,327 @@
+version: "2"
+
+linters:
+  default: none
+  enable:
+    - asasalint
+    - asciicheck
+    - bidichk
+    - bodyclose
+    - cyclop
+    - depguard
+    - durationcheck
+    - errcheck
+    - errname
+    - errorlint
+    - exhaustive
+    - fatcontext
+    - forbidigo
+    - forcetypeassert
+    - funlen
+    - gocheckcompilerdirectives
+    - gochecknoinits
+    - gochecksumtype
+    - gocognit
+    - gocritic
+    - godox
+    - gosec
+    - govet
+    - inamedparam
+    - ineffassign
+    - interfacebloat
+    - iotamixing
+    - makezero
+    - mirror
+    - misspell
+    - mnd
+    - modernize
+    - musttag
+    - nestif
+    - nilerr
+    - nilnesserr
+    - nilnil
+    - nolintlint
+    - nosprintfhostport
+    - perfsprint
+    - predeclared
+    - reassign
+    - recvcheck
+    - revive
+    - sloglint
+    - staticcheck
+    - testifylint
+    - thelper
+    - unconvert
+    - unparam
+    - unused
+    - usestdlibvars
+    - usetesting
+    - wastedassign
+  settings:
+    asasalint:
+      use-builtin-exclusions: false
+    cyclop:
+      max-complexity: 8
+    depguard:
+      rules:
+        # main.go is the one production entry point that wires telemetry.
+        telemetry-construction:
+          list-mode: lax
+          files:
+            - "!${config-path}/main.go"
+            - "!${config-path}/internal/telemetry/*.go"
+          deny:
+            - pkg: preflight-check/internal/telemetry
+              desc: >-
+                This file imports telemetry outside its permitted locations.
+                This can add outbound clients outside the entry point. Keep
+                telemetry construction in main.go and internal/telemetry.
+                Remove this import elsewhere.
+        telemetry-sdk:
+          list-mode: lax
+          files:
+            - "!${config-path}/internal/telemetry/*.go"
+          deny:
+            - pkg: github.com/posthog/posthog-go
+              desc: >-
+                This file imports a telemetry SDK client package. A client built
+                here sends data outside the telemetry package and its bounded
+                shutdown. Construct telemetry clients only in internal/telemetry.
+            - pkg: go.opentelemetry.io/otel/exporters
+              desc: >-
+                This file imports a telemetry SDK client package. A client built
+                here sends data outside the telemetry package and its bounded
+                shutdown. Construct telemetry clients only in internal/telemetry.
+            - pkg: go.opentelemetry.io/otel/sdk
+              desc: >-
+                This file imports a telemetry SDK client package. A client built
+                here sends data outside the telemetry package and its bounded
+                shutdown. Construct telemetry clients only in internal/telemetry.
+    errcheck:
+      check-blank: true
+    exhaustive:
+      check:
+        - switch
+        - mapliteral
+    fatcontext:
+      check-struct-pointers: true
+    forbidigo:
+      analyze-types: true
+      exclude-godoc-examples: false
+      forbid:
+        - pattern: '^fmt\.Print.*$'
+          msg: >-
+            This output bypasses the configured slog handlers and loses request
+            context and structured fields. Use the injected log/slog logger for
+            application output.
+        - pattern: "^print(ln)?$"
+          msg: >-
+            This output bypasses the configured slog handlers and loses request
+            context and structured fields. Use the injected log/slog logger for
+            application output.
+        - pattern: '^log\.(Print|Printf|Println|Fatal|Fatalf|Fatalln|Panic|Panicf|Panicln|Output)$'
+          msg: >-
+            Global log output bypasses the configured slog handlers and loses
+            request context and structured fields. Use the injected log/slog
+            logger instead of the global log package.
+        - pattern: '^slog\.(Debug|Info|Warn|Error|Log|LogAttrs)(Context)?$'
+          msg: >-
+            Global slog output bypasses the configured slog handlers and loses
+            request context and structured fields. Use the injected *slog.Logger
+            instead of the global slog functions.
+        - pattern: '^slog\.Default$'
+          msg: >-
+            Require the caller's *slog.Logger as a parameter. A global logger
+            fallback hides a missing dependency and sends records past the
+            configured handlers.
+        - pattern: '^http\.Error$'
+          msg: >-
+            Write a fixed public JSON response in the endpoint handler.
+            http.Error writes plain text, and callers often pass
+            err.Error(), which can expose private URLs and storage keys.
+        - pattern: '^http\.DefaultClient$'
+          msg: >-
+            Construct an *http.Client with a Timeout. http.DefaultClient has no
+            overall timeout, so a stalled response keeps the request open.
+    funlen:
+      lines: -1
+    gochecksumtype:
+      default-signifies-exhaustive: false
+      include-shared-interfaces: true
+    gocognit:
+      min-complexity: 8
+    gocritic:
+      disabled-checks:
+        # predeclared owns built-in name shadowing.
+        - builtinShadow
+        - builtinShadowDecl
+        - deprecatedComment
+        # reassign owns assignments to imported error variables.
+        - externalErrorReassign
+        - hugeParam
+        # Owner policy: each parameter declares its own type.
+        - paramTypeCombine
+        # A pointer parameter can replace the caller's map or slice.
+        - ptrToRefParam
+        # A pointer range observes array mutations that a value range does not.
+        - rangeExprCopy
+        # fmt.Formatter can differ from String; perfsprint owns string-argument cases.
+        - redundantSprint
+        - regexpMust
+        - sloppyTypeAssert
+        # revive confusing-results checks adjacent results of the same type.
+        - unnamedResult
+        # nolintlint owns suppression explanations.
+        - whyNoLint
+        - wrapperFunc
+      enable-all: true
+      settings:
+        captLocal:
+          paramsOnly: false
+        elseif:
+          skipBalanced: false
+        rangeValCopy:
+          sizeThreshold: 153
+          skipTestFuncs: false
+        truncateCmp:
+          skipArchDependent: false
+        underef:
+          skipRecvDeref: false
+    godox:
+      keywords:
+        - BUG
+        - FIXME
+        - HACK
+        - OPTIMIZE
+        - TODO
+        - XXX
+    gosec:
+      config:
+        global:
+          # Ignore the suppression effect of "#nosec" comments.
+          nosec: true
+    govet:
+      enable-all: true
+      disable:
+        - fieldalignment # field order must communicate meaning before padding
+        - findcall # a search tool, not a policy analyzer
+      settings:
+        composites:
+          whitelist: false
+    interfacebloat:
+      max: 5
+    iotamixing:
+      report-individual: true
+    misspell:
+      locale: US
+    mnd:
+      ignored-numbers:
+        - "2"
+    modernize:
+      disable:
+        # noemptyinterface owns empty-interface policy.
+        - any
+    nestif:
+      min-complexity: 2
+    nilnil:
+      only-two: false
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+    perfsprint:
+      # sprintf1 is off. Other linters report each one-argument fmt.Sprintf call
+      # that has a safe fix: staticcheck S1039 reports a string literal, and govet
+      # printf and staticcheck SA1006 report a non-constant format.
+      # sprintf1 alone reports a literal that contains %%. Its fix changes the output.
+      # string-format still overlaps S1025 on fmt.Sprintf("%s", stringValue).
+      sprintf1: false
+    predeclared:
+      qualified-name: true
+    reassign:
+      patterns:
+        - ".*"
+    revive:
+      # revive drops failures below its default confidence of 0.8.
+      # modifies-parameter reports at 0.5, so the rule is not listed.
+      rules:
+        - name: argument-limit
+          arguments:
+            - 4
+        - name: bare-return
+        - name: blank-imports
+        - name: confusing-results
+        - name: context-as-argument
+        - name: deep-exit
+        - name: early-return
+        # Owner policy: each parameter and result declares its own type.
+        - name: enforce-repeated-arg-type-style
+          arguments:
+            - full
+        - name: error-return
+        - name: error-strings
+        - name: filename-format
+          arguments:
+            - "^[a-z0-9]+(?:_[a-z0-9]+)*\\.go$"
+        - name: if-return
+        - name: max-control-nesting
+          arguments:
+            - 3
+        - name: receiver-naming
+        - name: superfluous-else
+        - name: time-equal
+        - name: time-naming
+        - name: unconditional-recursion
+        - name: useless-break
+        - name: var-naming
+    sloglint:
+      no-global: all
+      context: scope
+      static-msg: true
+      msg-style: lowercased
+      attr-only: true
+      no-raw-keys: true
+      # The key-naming-case fix replaces a key constant with a string literal,
+      # and no-raw-keys rejects that literal. Change the constant's string value
+      # to snake_case instead.
+      key-naming-case: snake
+    staticcheck:
+      checks:
+        - all
+      dot-import-whitelist: []
+      http-status-code-whitelist: []
+    testifylint:
+      # httptest.NewServer handlers run on server goroutines, where require/FailNow is invalid.
+      enable-all: true
+      formatter:
+        require-string-msg: true
+    unparam:
+      check-exported: true
+    unused:
+      field-writes-are-uses: false
+    usestdlibvars:
+      time-date-month: true
+      time-weekday: true
+      time-month: true
+      time-layout: true
+      crypto-hash: true
+      default-rpc-path: true
+      sql-isolation-level: true
+      tls-signature-scheme: true
+      constant-kind: true
+    usetesting:
+      os-temp-dir: true
+
+formatters:
+  enable:
+    - gofumpt # stricter superset of gofmt; owns all non-import formatting
+    - gci # deterministic, opinionated import sorting (regroups from scratch)
+  settings:
+    gofumpt:
+      # Treat preflight-check imports as non-standard-library imports.
+      # gci's localmodule section creates the separate local-module group.
+      module-path: preflight-check
+    gci:
+      sections:
+        - standard # standard library
+        - default # third-party packages
+        - localmodule # this module's own packages (auto-detected from go.mod)

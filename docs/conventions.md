@@ -1,0 +1,193 @@
+# Shared conventions
+
+## Explicit use cases
+
+Write each use case explicitly. Keep duplication at application call sites. Delete application helpers that only remove duplication. In tests, call the code under test explicitly in each test.
+
+Each configuration loader calls the parser with its own type:
+
+```go
+// In LoadServerConfig:
+cfg, err := env.ParseAs[ServerConfig]()
+
+// In LoadStorageConfig:
+cfg, err := env.ParseAs[storageConfig]()
+```
+
+## Test the source
+
+Make a test read the behavior from its source. A generated copy or a cache can supply the same behavior. Then the test passes after the source loses it. Remove the other path from the test, or break the source and confirm that the test fails.
+
+The suite loads the source configuration. Each case checks one path:
+
+```ts
+const linter = new ESLint({
+  cwd: path.join(import.meta.dirname, ".."),
+  overrideConfigFile: path.join(import.meta.dirname, "..", "eslint.config.ts"),
+});
+
+expect(await linter.isPathIgnored(filePath)).toBe(true);
+```
+
+## Library first
+
+Before you build a capability, look for a library that provides it. Check the installed dependencies first. Use a library only when it is maintained, tested, documented, and compatible with the project license and runtime limits. Build the capability yourself only when no library meets these conditions. State the reason. Do not add a library when its integration is larger than the code that it replaces.
+
+Use the runtime's URL parser:
+
+```ts
+const targetHost = new URL(endpoint.destination).hostname;
+```
+
+## Custom lint messages
+
+Make custom lint messages identify the problem, explain it, and give the fix. Do not explain how to silence or bypass the rule. Make the cause and the fix clear.
+
+Name the problem, its effect, and the repair:
+
+```go
+const diagnosticMessage = "set a positive Timeout on this http.Client; a missing or nonpositive timeout lets a stalled response keep the request open"
+```
+
+## Failed checks and exceptions
+
+Fix failed-check causes. Keep exceptions at the narrowest supported scope and state the reason. Do not add broad file or scope exceptions.
+
+Do not hide an unchecked failure. Let the caller receive the failure:
+
+```go
+_, writeErr := file.Write(data)
+return errors.Join(writeErr, file.Chmod(privateMode), file.Sync(), file.Close())
+```
+
+Limit an exception to one line and state the reason:
+
+```ts
+// eslint-disable-next-line unicorn/prefer-observer-apis -- Scroll percent is a document metric. IntersectionObserver watches elements.
+window.addEventListener("scroll", onScroll, PASSIVE_SCROLL_OPTIONS);
+```
+
+## Typed test payloads
+
+Build test request and response payloads from concrete typed contracts at each call site. Serialize there and check each error. Use raw wire literals only in dedicated wire-contract tests.
+
+```go
+request := Request{Version: Version, Method: MethodSubmitEvent, Event: &event}
+body, err := json.Marshal(request)
+require.NoError(t, err)
+```
+
+## Environment values and dependencies
+
+Define environment variables only in one validated schema for each service. Reject missing or invalid values there.
+
+Read raw environment values only where the code parses the schema. Add no later checks, defaults, or fallbacks.
+
+Tests may set environment values to test schemas. Vite build constants such as `import.meta.env.DEV` and `import.meta.env.SSR` are permitted.
+
+Read validated values and dependencies through request-scoped application bindings or pass them as parameters. Do not store dependencies in mutable module-level state.
+
+```ts
+const { environment, httpClient } = getAppBindings();
+const { API_URL: apiUrl } = environment;
+```
+
+## Fixed data in functions
+
+Keep fixed object and array data outside the function that uses it. Give the data a constant name at module scope. In Go, use a package-level `var` for a fixed slice or map. Treat it as read-only.
+
+A static literal has content. It uses no parameter, prop, state, or other binding from an enclosing function or block. Module constants, imports, and fixed JSX can supply its values. This placement rule does not apply to empty arrays or objects.
+
+Read the module constant directly in the function when all callers use the same value. Add a parameter or prop with the named module constant as its default only when a caller or a test supplies a different value. In Go, have the caller pass the package value in that case.
+
+Keep data that depends on the call inside the function. If the function computes or changes the value, pass it in or build it for that call. Do not move a clock read or a mutable work buffer to module scope to move its enclosing literal.
+
+This preference applies to data. It does not apply to dependencies such as the React Query client and the tRPC client. Follow an existing lint rule if it requires a different pattern.
+
+If the function returns the shared value or passes it to other code, give the receiver a copy when it can change the value. Copy each nested part that the receiver can change. A new outer container does not protect shared nested values.
+
+```ts
+const DEFAULT_TAGS = [{ charSet: "utf-8" }];
+
+export function buildDocumentHead() {
+  const tags = structuredClone(DEFAULT_TAGS);
+  return { tags };
+}
+```
+
+Do not share one object if the receiver compares objects by identity or uses them as keys. Build a new object each time the function needs one, even if the object contains only fixed data. Keep only the fixed inputs at module scope.
+
+```ts
+const buildFallbackOptions = (tags = DEFAULT_TAGS) => ({ tags });
+```
+
+`Order.valid` passes the package value to `slices.Contains`:
+
+```go
+var statusActions = map[Status][]Action{
+	StatusPending: {ActionRetry},
+}
+
+func (o Order) valid() bool {
+	return slices.Contains(statusActions[o.Status], o.Action)
+}
+```
+
+## Issue titles
+
+Give the title of each environment gap issue and each lint rule defect issue the form `<kind> (<effect>): <item> <problem>`. Use the rule name as the item for a lint rule defect. The fixed start lets maintainers find these issues with one search and order them by effect.
+
+For `Environment gap`, use `blocks` when the verification step cannot run. Use `limits` when the step runs but checks less than it must.
+
+For `Lint rule defect`, use `false negative` when the rule accepts code that it must reject. Use `error` when the rule stops with an error. Use `false positive` when the rule rejects correct code. Use `message` when the message does not state the problem and the fix.
+
+Use the first effect that applies in the order shown. Give the other effects in the issue body.
+
+```text
+Environment gap (blocks): browser cannot start
+Lint rule defect (false negative): no-module-scope-time accepts Date.now() in a module initializer
+```
+
+## Pull request evidence
+
+Use the attach option of the GitHub command line when you create or edit the pull request description. The attach option uploads media without a browser. GitHub hosts the attachments. On a private repository, only people with access can open the attachments. Your account needs push access to the repository. Follow the [task evidence rules](agent/verification.md#task-evidence). Use them to select the medium and remove secrets and personal data before upload.
+
+In the pull request description, refer to each image and video attachment by its local path. The GitHub command line replaces the local path with the attachment URL. Keep the description file in the same directory as the attachments. Run the attachment command from that directory. Use the same relative path for each attachment in the description and in the attach option.
+
+```shell
+cd .handoffs/pr-evidence &&
+  gh pr edit 123 \
+    --body-file ./body.md \
+    --attach ./before.png \
+    --attach ./after.png \
+    --attach ./menu-before.mp4 \
+    --attach ./menu-after.mp4
+```
+
+Label each state with its short commit. If the scenario shows the state before the change, label the states Before and After.
+
+For screenshots of a scenario that shows the state before the change, use a table with Before and After columns. The table lets readers compare both states in one place. Put each label in its column heading. Put each image in its cell. Add a caption below each image. The caption tells readers what the image shows.
+
+Give each video its own label. Put each video reference alone in its own paragraph. This lets GitHub show a video player in the pull request.
+
+For a command or endpoint, put each output in its own code block. Output does not fit in a table cell.
+
+````markdown
+| Before (`1a2b3c4`)                                                       | After (`5d6e7f8`)                                                              |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| ![Before screenshot](./before.png)<br>The area below the title is blank. | ![After screenshot](./after.png)<br>The page shows “No items” below the title. |
+
+**Before (`1a2b3c4`)**
+
+![](./menu-before.mp4)
+
+**After (`5d6e7f8`)**
+
+![](./menu-after.mp4)
+
+**Head commit (`5d6e7f8`)**
+
+```json
+{ "count": 0 }
+```
+````

@@ -1,0 +1,12 @@
+.DS_Store
+
+# Local tool configs
+*.bak
+opencode.jsonc
+
+# Local environment files
+.env
+.env.*
+
+# Agent run handoffs
+.handoffs/

@@ -1,0 +1,11 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": [
+    "eslint-plugin-preflight-check/fixtures/{positive,negative}/**/*.{ts,tsx,mts,cts}"
+  ],
+  "ignoreUnresolved": [
+    "#/shared/libs/trpc/client/client-runtime.mod",
+    "#/shared/libs/trpc/client/client.mod",
+    "#/shared/middlewares/app-bindings/app-bindings.mod"
+  ]
+}

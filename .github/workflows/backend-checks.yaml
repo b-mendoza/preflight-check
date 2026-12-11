@@ -1,0 +1,209 @@
+name: Backend Quality Checks
+
+# Keep these paths equal to the paths in the passed-run step.
+on:
+  pull_request:
+    paths: &paths
+      - .github/workflows/backend-checks.yaml
+      - cli/**
+
+  push:
+    branches:
+      - main
+    paths: *paths
+
+concurrency:
+  group: "${{ github.workflow }}-${{ github.ref }}"
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: cli
+
+jobs:
+  quality-checks:
+    name: Lint, vet, test and scan the backend
+    runs-on: ubuntu-latest
+    # A run with no cache took up to 14 minutes. The timeout must let that run
+    # finish, because a run that times out saves no cache.
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read # The passed-run step lists artifacts of earlier runs.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Secrets Checks skips cli-only changes, so this job must scan them.
+      # Run before generated files exist because --no-gitignore includes them.
+      # Do not gate on passed-run. The scan reads files outside that key.
+      # Defer scan failures so deterministic checks finish and record their pass.
+      - name: Check secrets
+        id: secret-scan
+        continue-on-error: true
+        uses: $/.github/actions/secrets/scan
+
+      # Deterministic checks give the same result on the same input files, so
+      # the job skips them when a run on the same ref passed on those files.
+      # The key hashes the ref and the Git object IDs for all inputs to those checks.
+      # The ref is in the key because main must run the checks after each merge.
+      # Only that run saves the Go cache that all refs restore.
+      - name: Look for a passed run on the same ref and files
+        id: passed-run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          object_ids=$(git rev-parse \
+            HEAD:.github/workflows/backend-checks.yaml \
+            HEAD:cli)
+          # An artifact name cannot contain "/", so the ref goes into the hash.
+          key=$(sha256sum <<< "$GITHUB_REF $object_ids" | cut -d ' ' -f 1)
+          name="backend-quality-checks-passed-$key"
+          echo "artifact-name=$name" >> "$GITHUB_OUTPUT"
+          echo "$GITHUB_SHA" > "$RUNNER_TEMP/passed-run.txt"
+
+          if [ "$GITHUB_RUN_ATTEMPT" -gt 1 ]; then
+            echo "A rerun does not use the passed-run record."
+            exit 0
+          fi
+
+          # Fork PR runs can upload artifacts. Count only runs from this repo.
+          if ! passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$name" \
+            --jq '[.artifacts[] | select(.workflow_run.head_repository_id == .workflow_run.repository_id)] | length'); then
+            echo "::warning::Could not read the passed-run records. All checks run."
+            exit 0
+          fi
+
+          if [ "$passed" -gt 0 ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::A run on this ref passed the deterministic checks on the same files. Secret and vulnerability scans still run."
+          fi
+
+      # go mod verify reads each file in the module cache, and go mod tidy
+      # downloads modules that no build needs. Run them only when the module
+      # files differ from the base commit.
+      # The API gives the base object IDs without a deeper fetch.
+      # When the comparison is not possible, the checks run.
+      - name: Look for a dependency change
+        id: dependencies
+        if: steps.passed-run.outputs.found != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          head_ids=$(git rev-parse HEAD:cli/go.mod HEAD:cli/go.sum)
+          base_ids=$(gh api "repos/$GITHUB_REPOSITORY/contents/cli?ref=$BASE_SHA" \
+            --jq '[.[] | select(.name == "go.mod" or .name == "go.sum")] | sort_by(.name) | .[].sha') || base_ids=""
+
+          if [ "$base_ids" = "$head_ids" ]; then
+            echo "The module files equal the base commit. The dependency checks do not run."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: ./cli/go.mod
+          # The built-in cache saves from every ref. Only main saves. See the save step.
+          cache: false
+
+      - name: Resolve the Go cache paths
+        id: go-cache-paths
+        run: |
+          echo "modcache=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+          echo "buildcache=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+
+      # Every ref restores the newest cache of main, first for the same module files.
+      # A cache entry cannot change, so the run ID gives each save a new key.
+      # Go downloads only the modules that the restored module cache does not have.
+      - name: Restore the Go module, build, and golangci-lint caches
+        id: go-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ steps.go-cache-paths.outputs.modcache }}
+            ${{ steps.go-cache-paths.outputs.buildcache }}
+            ~/.cache/golangci-lint
+          key: go-main-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('cli/go.mod', 'cli/go.sum') }}-${{ github.run_id }}
+          restore-keys: |
+            go-main-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('cli/go.mod', 'cli/go.sum') }}-
+            go-main-${{ runner.os }}-${{ runner.arch }}-
+
+      # The module cache keeps each module version that a run downloaded. On
+      # main, start from an empty module cache when the restored cache is not
+      # for the current module files, so the saved cache does not keep the old versions.
+      - name: Empty the module cache
+        if: ${{ github.ref == 'refs/heads/main' && steps.passed-run.outputs.found != 'true' && !startsWith(steps.go-cache.outputs.cache-matched-key, format('go-main-{0}-{1}-{2}-', runner.os, runner.arch, hashFiles('cli/go.mod', 'cli/go.sum'))) }}
+        run: go clean -modcache
+
+      # GitHub rounds each job up to a whole minute for billing.
+      # Parallel checks share one setup without adding another billed job.
+      - name: Lint
+        if: steps.passed-run.outputs.found != 'true'
+        run: go tool task lint
+        background: true
+
+      - name: Test
+        if: steps.passed-run.outputs.found != 'true'
+        run: go tool task test
+        background: true
+
+      - name: Verify modules
+        if: steps.passed-run.outputs.found != 'true' && steps.dependencies.outputs.changed == 'true'
+        run: go mod verify
+        background: true
+
+      - name: Check module files are tidy
+        if: steps.passed-run.outputs.found != 'true' && steps.dependencies.outputs.changed == 'true'
+        run: go mod tidy -diff
+        background: true
+
+      # govulncheck reads a database that changes, so unchanged files can fail later.
+      # Defer its failure too, so it cannot block the passed-run record.
+      - name: Run vulnerability scan
+        id: vulnerability-scan
+        continue-on-error: true
+        run: go tool task security
+        background: true
+
+      - wait-all:
+
+      # Only main saves. A cache from a pull request run is in the scope of that
+      # pull request. No other ref can restore it, and it uses the cache quota.
+      # Save after a failed check too, or a failed main leaves all refs with an old cache.
+      # A run that skips the checks compiles nothing new, so it does not save.
+      # A rerun has the key of the first attempt. When that attempt saved, the restore step reports a hit.
+      # Go builds from the extracted module directories, so the zip files only add size to the saved cache.
+      - name: Remove the module zip files
+        id: go-cache-trim
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.passed-run.outputs.found != 'true' && steps.go-cache.outputs.cache-hit != 'true' }}
+        run: find "$(go env GOMODCACHE)/cache/download" -name '*.zip' -delete
+
+      - name: Save the Go module, build, and golangci-lint caches
+        if: ${{ !cancelled() && steps.go-cache-trim.outcome == 'success' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ${{ steps.go-cache-paths.outputs.modcache }}
+            ${{ steps.go-cache-paths.outputs.buildcache }}
+            ~/.cache/golangci-lint
+          key: ${{ steps.go-cache.outputs.cache-primary-key }}
+
+      - name: Record the passed run
+        if: steps.passed-run.outputs.found != 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.passed-run.outputs.artifact-name }}
+          path: ${{ runner.temp }}/passed-run.txt
+          overwrite: true
+
+      - name: Fail if a security scan failed
+        if: ${{ !cancelled() && (steps.secret-scan.outcome == 'failure' || steps.vulnerability-scan.outcome == 'failure') }}
+        run: |
+          echo "::error::A security scan failed. See the Check secrets and Run vulnerability scan steps."
+          exit 1

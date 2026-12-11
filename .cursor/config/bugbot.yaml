@@ -1,0 +1,6 @@
+triggers:
+  # Avoid repeated automatic reviews on later pushes.
+  frequency: oncePerPr
+prSummary:
+  # The author keeps the PR description.
+  mode: comment

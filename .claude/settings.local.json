@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "attribution": {
+    "commit": "",
+    "pr": ""
+  },
+  "autoCompactWindow": 500000,
+  "autoMemoryEnabled": false,
+  "disableBundledSkills": true,
+  "enabledPlugins": {
+    "chrome-devtools-mcp@chrome-devtools-plugins": true,
+    "context7@context7-marketplace": true,
+    "linear@claude-plugins-official": true,
+    "posthog@posthog": true
+  },
+  "extraKnownMarketplaces": {
+    "chrome-devtools-plugins": {
+      "autoUpdate": true,
+      "source": {
+        "repo": "ChromeDevTools/chrome-devtools-mcp",
+        "source": "github"
+      }
+    },
+    "context7-marketplace": {
+      "autoUpdate": true,
+      "source": {
+        "repo": "upstash/context7",
+        "source": "github"
+      }
+    },
+    "posthog": {
+      "autoUpdate": true,
+      "source": {
+        "repo": "PostHog/ai-plugin",
+        "source": "github"
+      }
+    }
+  },
+  "syncClaudeAiSkills": false,
+  "workflowSizeGuideline": "medium"
+}

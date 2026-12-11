@@ -1,0 +1,12 @@
+allowBuilds:
+  unrs-resolver: true
+permissions:
+  "@tanstack/react-router":
+    skills: true
+  "@tanstack/react-start":
+    skills: true
+saveExact: true
+skills:
+  dirs:
+    - ".agents/skills"
+    - ".claude/skills"

@@ -1,0 +1,5 @@
+[
+  "eslint-config/**/*.test.ts",
+  "eslint-plugin-preflight-check/*.test.ts",
+  "scripts/**/*.test.ts"
+]
