@@ -1,7 +1,19 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "services": {
-    "server": {
+    "frontend": {
+      "bindings": [
+        {
+          "env": "BACKEND_URL",
+          "format": "url",
+          "service": "backend",
+          "type": "service"
+        }
+      ],
+      "framework": "tanstack-start",
+      "root": "frontend/"
+    },
+    "backend": {
       "root": "server/"
     }
   },
@@ -19,9 +31,15 @@
       "destination": "https://us.i.posthog.com/:path"
     },
     {
+      "source": "/(health|hooks|judge|mcp)",
+      "destination": {
+        "service": "backend"
+      }
+    },
+    {
       "source": "/(.*)",
       "destination": {
-        "service": "server"
+        "service": "frontend"
       }
     }
   ]

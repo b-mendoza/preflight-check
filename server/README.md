@@ -12,7 +12,8 @@ Run the tests with `go -C server test -race ./...`.
 ## Vercel settings
 
 Keep Root Directory at the repository root. The root `vercel.json` defines
-the `server` service with root `server/`. It sends each path except `/relay/` to that service.
+the `backend` service with root `server/`. It sends `/health`, `/hooks`,
+`/judge`, and `/mcp` to that service. Add each new server route there.
 Vercel detects the Go preset from `cmd/server/main.go`.
 Keep the default build command.
 
