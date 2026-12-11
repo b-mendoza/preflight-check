@@ -7,9 +7,11 @@
     "#/*": "./src/*"
   },
   "scripts": {
+    "build": "vite build",
     "check:oxlint-parity": "node scripts/oxlint-parity.ts",
     "clean:hard": "node scripts/hard-clean.ts",
     "clean:soft": "node scripts/soft-clean.ts",
+    "dev": "vite dev",
     "fix": "run-s --continue-on-error \"fix:*\"",
     "fix:eslint": "eslint --cache --cache-location node_modules/.cache/eslint --fix .",
     "fix:oxfmt": "oxfmt --write",
@@ -58,6 +60,7 @@
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@typescript-eslint/utils": "8.74.0",
+    "@vitejs/plugin-react": "6.3.1",
     "@vitest/coverage-istanbul": "5.1.2",
     "@vitest/eslint-plugin": "1.6.28",
     "eslint": "10.16.0",
@@ -80,6 +83,7 @@
     "jiti": "2.7.0",
     "knip": "6.49.0",
     "msw": "3.0.9",
+    "nitro": "3.0.261103-rc",
     "npm-run-all2": "9.1.0",
     "oxfmt": "0.81.0",
     "oxlint": "1.95.0",
